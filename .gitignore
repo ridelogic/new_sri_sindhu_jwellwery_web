@@ -36,3 +36,11 @@ yarn-error.log
 /cache/
 /.claude/
 /resources/views/local-upi-test.blade.php
+
+# Carried over from the remote repo's original .gitignore (legacy
+# Laravel 4/5 paths, harmless to keep even though this app doesn't use them).
+/.vagrant
+bootstrap/compiled.php
+app/storage/
+public_html/storage
+public_html/hot
