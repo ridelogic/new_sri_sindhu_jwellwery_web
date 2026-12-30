@@ -13,9 +13,13 @@ class AddschemeServices
             'scheme_type' => $data['scheme_type'],
             'exchange_type' => $data['exchange_type'] ?? null,
 
-            // Saving
+            // Saving — max_amount is optional: a blank field means no
+            // maximum, so it must be stored as a real NULL, not the empty
+            // string the form submits for an untouched number input.
             'min_amount' => $data['scheme_type'] === 'Saving' ? $data['min_amount'] : null,
-            'max_amount' => $data['scheme_type'] === 'Saving' ? $data['max_amount'] : null,
+            'max_amount' => $data['scheme_type'] === 'Saving' && ($data['max_amount'] ?? '') !== ''
+                ? $data['max_amount']
+                : null,
 
             // Exchange
             'min_gold' => $data['scheme_type'] === 'Exchange' ? $data['min_gold'] : null,

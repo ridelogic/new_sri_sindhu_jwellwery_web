@@ -122,22 +122,15 @@ class CustomerSchemeController extends Controller
                 return back()->with('success', 'Scheme marked as Early Exit successfully');
             }
 
-            //  Prevent overpayment using max_tenure. max_tenure is NULL for
-            // Unlimited-duration schemes by design ("no cap"), and PHP's >=
-            // against NULL is always true, so this must stay an explicit
-            // null-safe check or every Unlimited scheme would be rejected
-            // on its very first payment.
-            if ($scheme->max_tenure !== null && $userScheme->installments_paid >= $scheme->max_tenure) {
-                $userScheme->status = 1;
-                $userScheme->closed_at = \Carbon\Carbon::now('Asia/Kolkata');
-                $userScheme->save();
-                // This write corrects a scheme that reached max_tenure but was
-                // never marked completed; it must be committed (not rolled
-                // back) so the correction isn't silently discarded and the
-                // row lock isn't held open across requests.
-                DB::commit();
-                return back()->with('error', 'Scheme tenure already completed');
-            }
+            // Joining and paying are separate operations: a membership
+            // accepts unlimited cash payments of any amount above the
+            // minimum for as long as it stays active. installments_paid is
+            // a running counter only — it is never compared against
+            // max_tenure to block or auto-complete a payment. Completion
+            // follows the scheme's actual maturity date (see
+            // UserScheme::isMatured(), applied via the customer's own Close
+            // Plan action) or an explicit admin action, never a payment
+            // count reached here.
 
             $siteInfo = SiteInfo::latest()->first();
 
@@ -168,13 +161,6 @@ class CustomerSchemeController extends Controller
             $userScheme->increment('installments_paid');
             $userScheme->increment('total_paid', $request->amount);
             $userScheme->refresh();
-
-            // Compare with max_tenure (same null-safety as the guard above)
-            if ($scheme->max_tenure !== null && $userScheme->installments_paid >= $scheme->max_tenure) {
-                $userScheme->status = 1; // Completed
-                $userScheme->closed_at = \Carbon\Carbon::now('Asia/Kolkata');
-                $userScheme->save();
-            }
 
             // Update Wallet
             $wallet = UserWallet::firstOrCreate(
@@ -525,8 +511,9 @@ class CustomerSchemeController extends Controller
 
     /**
      * Approve a Pending UPI payment: credit gold exactly once using the same
-     * calculation as cash, then mark the enrollment complete if this payment
-     * reached the scheme's max_tenure (same null-safe check as payByShop()).
+     * calculation as cash. Does not auto-complete the membership — unlimited
+     * payments are allowed regardless of count; completion follows the
+     * scheme's actual maturity date or an explicit close action only.
      */
     public function approveUpiPayment(Request $request, $id)
     {
@@ -570,12 +557,6 @@ class CustomerSchemeController extends Controller
             $userScheme->increment('installments_paid');
             $userScheme->increment('total_paid', $payment->amount);
             $userScheme->refresh();
-
-            if ($scheme->max_tenure !== null && $userScheme->installments_paid >= $scheme->max_tenure) {
-                $userScheme->status = 1;
-                $userScheme->closed_at = Carbon::now('Asia/Kolkata');
-                $userScheme->save();
-            }
 
             $wallet = UserWallet::firstOrCreate(
                 ['user_id' => $payment->user_id],

@@ -16,6 +16,7 @@ use App\Http\Controllers\Web\GoldRateController;
 use App\Http\Controllers\Web\WebsiteSettingsController;
 use App\Http\Controllers\Web\AdminManagementController;
 use App\Http\Controllers\Web\CustomerManagementController;
+use App\Http\Controllers\Web\NotificationController;
 use Illuminate\Support\Facades\Http;
 
 // =====================
@@ -65,6 +66,13 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Website Settings
         Route::get('website-settings', [WebsiteSettingsController::class, 'index'])->name('settings');
         Route::put('website-settings', [WebsiteSettingsController::class, 'update'])->name('settings.update');
+
+        // Payment Notifications — shared by Super Admin and Admin alike
+        Route::get('notifications', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::get('notifications/recent', [NotificationController::class, 'recent'])->name('notifications.recent');
+        Route::get('notifications/unread-count', [NotificationController::class, 'unreadCount'])->name('notifications.unread-count');
+        Route::post('notifications/{id}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+        Route::post('notifications/mark-all-read', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 
         // Schemes — list/view is shared; create/edit is Super Admin only
         Route::get('schemes', [SchemeController::class, 'index'])->name('schemes');

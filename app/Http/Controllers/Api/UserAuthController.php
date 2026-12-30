@@ -11,10 +11,12 @@ use App\Models\SiteInfo;
 use Carbon\Carbon;
 use Illuminate\Validation\Rule;
 use App\Models\PaymentGateway;
+use App\Models\PaymentFeeRate;
 use App\Services\Api\RazorpayService;
 use App\Models\SchemePayment;
 use App\Models\UserWallet;
 use App\Models\WalletTransaction;
+use App\Models\PaymentNotification;
 use Razorpay\Api\Api;
 use GrahamCampbell\ResultType\Success;
 use Illuminate\Support\Facades\Hash;
@@ -761,7 +763,6 @@ class UserAuthController extends ApiController
         }
         $data = UserScheme::with('scheme')
             ->where('user_id', $request->user_id)
-            ->where('installments_paid', '>', 0)
             // ->where('status', 1) // only completed schemes
             ->get();
         if ($data->isEmpty()) {   // important fix
@@ -793,7 +794,6 @@ class UserAuthController extends ApiController
         $data = UserScheme::with('scheme')
             ->where('id', $request->user_scheme_id)
             ->where('user_id', $request->user_id) // security check
-            ->where('installments_paid', '>', 0)
             ->first();
         if (!$data) {
             return response()->json([
@@ -928,7 +928,8 @@ class UserAuthController extends ApiController
         $request->validate([
             'user_id' => 'required|exists:users,id',
             'scheme_id' => 'required|exists:schemes,id',
-            'amount' => 'required|numeric|min:1'
+            'amount' => 'required|numeric|min:1',
+            'payment_mode' => 'nullable|string'
         ]);
         $user = User::find($request->user_id);
         if (!$user || $user->isBlocked()) {
@@ -957,37 +958,41 @@ class UserAuthController extends ApiController
                 'message' => 'Scheme is not active'
             ], 400);
         }
-        // Prevent payment if scheme completed
-        if ($userScheme->installments_paid >= $userScheme->plan_tenure) {
+        // Joining and paying are separate operations: a customer joins a
+        // scheme once, then can make any number of payments into it. New
+        // payments are blocked only once the membership itself has actually
+        // been closed — by the customer (Close Plan) or an admin — never by
+        // how many payments have already been made. installments_paid is a
+        // running counter only; it is never compared against plan_tenure/
+        // max_tenure here.
+        if ($userScheme->status == 1) {
             return response()->json([
                 'status' => 0,
                 'message' => 'Scheme already completed'
             ], 400);
         }
-        // Minimum amount validation
-        // if ($userScheme->installments_paid == 0) {
-        //     // First payment (Joining payment)
-        //     if ($request->amount < $scheme->min_amount) {
-        //         return response()->json([
-        //             'status' => 0,
-        //             'message' => 'Minimum joining amount is ' . $scheme->min_amount
-        //         ], 400);
-        //     }
-        // } else {
-        //     if ($request->amount < 1) {
-        //         return response()->json([
-        //             'status' => 0,
-        //             'message' => 'Invalid installment amount'
-        //         ], 400);
-        //     }
-        // }
-        //Maximum amount validation
-        // if ($request->amount > $scheme->max_amount) {
-        //     return response()->json([
-        //         'status'  => 0,
-        //         'message' => 'Maximum installment amount is '.$scheme->max_amount
-        //     ], 400);
-        // }
+        if ($userScheme->status == 2) {
+            return response()->json([
+                'status' => 0,
+                'message' => 'Scheme already early exited'
+            ], 400);
+        }
+        // Amount validation: min_amount is always a floor (every payment,
+        // first or repeat, must meet it); max_amount is enforced only when
+        // the admin has actually configured one — left blank, there is no
+        // ceiling, so the customer may pay any amount above the minimum.
+        if ($scheme->min_amount !== null && $request->amount < $scheme->min_amount) {
+            return response()->json([
+                'status' => 0,
+                'message' => 'Minimum payment amount is ' . $scheme->min_amount
+            ], 400);
+        }
+        if ($scheme->max_amount !== null && $request->amount > $scheme->max_amount) {
+            return response()->json([
+                'status' => 0,
+                'message' => 'Maximum payment amount is ' . $scheme->max_amount
+            ], 400);
+        }
         // Block payment initiation if the gold selling price used to credit
         // the wallet is not configured — money must never be captured by the
         // gateway before the grams it buys can actually be calculated.
@@ -1014,22 +1019,99 @@ class UserAuthController extends ApiController
             ? $gateway->test_secret
             : $gateway->live_secret;
 
+        // Optional customer-fee pass-through. Entirely backend-driven: the
+        // rate is looked up here from payment_fee_rates, never trusted from
+        // the request.
+        //
+        // Android no longer asks the customer to pick a payment method
+        // before Checkout — Checkout itself shows every method, and the
+        // order (with its gross-up'd amount) must already exist before
+        // Checkout opens. So the backend cannot price by the method the
+        // customer will actually choose. When payment_mode isn't given
+        // (today's only caller), the single payment_fee_rates row marked
+        // is_default is used as the blind, pre-Checkout basis instead of
+        // guessing or silently applying an arbitrary active rate. If no
+        // row is both active and default, no fee is applied at all — the
+        // legacy no-fee path — rather than charging something unresolved.
+        // A caller that *does* know the method (payment_mode explicitly
+        // given) still gets priced by that exact method's own rate.
+        //
+        // The global EXTRA_COLLECTION/NET_CREDIT mode is read once here and
+        // frozen onto the payment row (calculation_mode) rather than
+        // re-read at verification time, so an admin changing the setting
+        // later never changes how an already-created order is verified.
+        $mode = SiteInfo::latest()->value('payment_calculation_mode') ?? 'NET_CREDIT';
+        $gatewayFee = null;
+        $gatewayGst = null;
+        $chargeAmount = (float) $request->amount;
+        $resolvedPaymentMode = null;
+
+        if ($request->filled('payment_mode')) {
+            $feeRate = PaymentFeeRate::where('method', $request->payment_mode)
+                ->where('is_active', true)
+                ->first();
+
+            if (!$feeRate) {
+                return response()->json([
+                    'status' => 0,
+                    'message' => 'Selected payment method is not available'
+                ], 400);
+            }
+        } else {
+            $feeRate = PaymentFeeRate::where('is_active', true)
+                ->where('is_default', true)
+                ->first();
+        }
+
+        if ($feeRate) {
+            $resolvedPaymentMode = $request->payment_mode ?? $feeRate->method;
+
+            if ($mode === 'EXTRA_COLLECTION') {
+                // Customer pays more; gold is still credited on the base.
+                $breakdown = RazorpayService::calculateGrossUp(
+                    (float) $request->amount,
+                    $feeRate->fee_percent,
+                    $feeRate->gst_percent
+                );
+                $gatewayFee = $breakdown['fee'];
+                $gatewayGst = $breakdown['gst'];
+                $chargeAmount = $breakdown['total'];
+            } else {
+                // NET_CREDIT: customer pays exactly the base amount; the
+                // fee/gst shown here are a pre-payment estimate only (for
+                // display) — the figures actually used to reduce the gold
+                // credit are computed at verification time from Razorpay's
+                // own reported fee/tax where available.
+                $breakdown = RazorpayService::calculateNetDeduction(
+                    (float) $request->amount,
+                    $feeRate->fee_percent,
+                    $feeRate->gst_percent
+                );
+                $gatewayFee = $breakdown['fee'];
+                $gatewayGst = $breakdown['gst'];
+                $chargeAmount = (float) $request->amount;
+            }
+        }
+
         //  Prevent multiple pending payments
         $existing = SchemePayment::where('user_scheme_id', $userScheme->id)
             ->where('payment_status', 0)
             ->first();
 
-        // if ($existing) {
-        //     return response()->json([
-        //         'status'   => 1,
-        //         'order_id' => $existing->razorpay_order_id,
-        //         'key'      => $key,
-        //         'amount'   => $existing->amount
-        //     ]);
-        // }
         if ($existing) {
-            // If amount is different, cancel old pending
-            if ((float)$existing->amount !== (float)$request->amount) {
+            // If the base amount, resolved payment method, or the global
+            // calculation mode differs from when this pending order was
+            // created, it no longer matches what we're about to charge for
+            // — cancel it rather than reuse a stale amount/fee. The mode
+            // check matters even when amount/payment_mode are identical,
+            // since EXTRA_COLLECTION and NET_CREDIT charge different totals
+            // for the same base amount and method.
+            $existingMode = $existing->payment_mode ? $existing->calculation_mode : null;
+            $requestedMode = $resolvedPaymentMode ? $mode : null;
+
+            if ((float)$existing->amount !== (float)$request->amount
+                || $existing->payment_mode !== $resolvedPaymentMode
+                || $existingMode !== $requestedMode) {
                 $existing->update([
                     'payment_status' => 3 // cancelled
                 ]);
@@ -1038,7 +1120,11 @@ class UserAuthController extends ApiController
                     'status' => 1,
                     'order_id' => $existing->razorpay_order_id,
                     'key' => $key,
-                    'amount' => $existing->amount
+                    'amount' => $existing->amount,
+                    'mode' => $existing->calculation_mode,
+                    'gateway_fee' => $existing->gateway_fee,
+                    'gateway_gst' => $existing->gateway_gst,
+                    'total_amount' => $existing->total_charged_amount ?? $existing->amount
                 ]);
             }
         }
@@ -1048,16 +1134,24 @@ class UserAuthController extends ApiController
             // Create Razorpay order
             $order = $api->order->create([
                 'receipt' => 'scheme_' . $userScheme->id . '_' . uniqid(),
-                'amount' => $request->amount * 100,
+                'amount' => (int) round($chargeAmount * 100),
                 'currency' => 'INR'
             ]);
-            // Store in DB
+            // Store in DB — 'amount' stays the gold-purchase base amount;
+            // the fee/gst/total columns are an additional breakdown only.
+            // calculation_mode is frozen here so verifyPayment() always
+            // knows, unambiguously, which rule applied to this payment.
             SchemePayment::create([
                 'user_scheme_id' => $userScheme->id,
                 'user_id' => $request->user_id,
                 'scheme_id' => $request->scheme_id,
                 'amount' => $request->amount,
                 'payment_type' => 'razorpay',
+                'payment_mode' => $resolvedPaymentMode,
+                'calculation_mode' => $feeRate ? $mode : null,
+                'gateway_fee' => $gatewayFee,
+                'gateway_gst' => $gatewayGst,
+                'total_charged_amount' => $gatewayFee !== null ? $chargeAmount : null,
                 'payment_status' => 0,
                 'razorpay_order_id' => $order->id
             ]);
@@ -1066,7 +1160,11 @@ class UserAuthController extends ApiController
             'status' => 1,
             'order_id' => $order->id,
             'key' => $key,
-            'amount' => $request->amount
+            'amount' => $request->amount,
+            'mode' => $feeRate ? $mode : null,
+            'gateway_fee' => $gatewayFee,
+            'gateway_gst' => $gatewayGst,
+            'total_amount' => $chargeAmount
         ]);
         } catch (\Exception $e) {
             DB::rollBack();
@@ -1077,6 +1175,29 @@ class UserAuthController extends ApiController
             ], 500);
         }
     }
+
+    /**
+     * Read-only preview of every currently active payment method's total
+     * for a given base amount — no order is created, nothing is persisted.
+     * Used by the client to show the fee/GST breakdown transparently before
+     * the customer picks a method. While no payment_fee_rates row is
+     * is_active, this simply returns an empty list.
+     */
+    public function previewPaymentFees(Request $request)
+    {
+        $request->validate([
+            'amount' => 'required|numeric|min:1'
+        ]);
+
+        $mode = SiteInfo::latest()->value('payment_calculation_mode') ?? 'NET_CREDIT';
+
+        return response()->json([
+            'status' => 1,
+            'mode' => $mode,
+            'methods' => RazorpayService::previewActiveMethods((float) $request->amount, $mode)
+        ]);
+    }
+
     public function getInstallmentOrderId(Request $request)
     {
         $request->validate([
@@ -1104,11 +1225,21 @@ class UserAuthController extends ApiController
             ], 400);
         }
 
-        // Block completed scheme
-        if ($userScheme->installments_paid >= $userScheme->plan_tenure) {
+        // Completion/closure is already excluded by the status=0 filter
+        // above — not by installment count, so unlimited repeat payments of
+        // any amount above the minimum are allowed for as long as the
+        // membership stays active.
+        $scheme = Scheme::find($request->scheme_id);
+        if ($scheme && $scheme->min_amount !== null && $request->amount < $scheme->min_amount) {
             return response()->json([
                 'status' => 0,
-                'message' => 'Scheme already completed'
+                'message' => 'Minimum payment amount is ' . $scheme->min_amount
+            ], 400);
+        }
+        if ($scheme && $scheme->max_amount !== null && $request->amount > $scheme->max_amount) {
+            return response()->json([
+                'status' => 0,
+                'message' => 'Maximum payment amount is ' . $scheme->max_amount
             ], 400);
         }
 
@@ -1222,6 +1353,9 @@ class UserAuthController extends ApiController
                 ->where('status', 1)
                 ->firstOrFail();
 
+            $key = $gateway->payment_method === 'T'
+                ? $gateway->test_key
+                : $gateway->live_key;
             $secret = $gateway->payment_method === 'T'
                 ? $gateway->test_secret
                 : $gateway->live_secret;
@@ -1260,7 +1394,64 @@ class UserAuthController extends ApiController
             $pricePerGram = $siteInfo->gold_selling_price;
             // GOLD ONLY
             $metalType = 'gold';
-            $grams = $payment->amount / $pricePerGram;
+
+            // NET_CREDIT: the amount gold is credited on is the base amount
+            // minus the gateway's actual fee/GST, not the base amount
+            // itself. EXTRA_COLLECTION and every legacy/no-fee payment
+            // (calculation_mode or payment_mode null) are unaffected — gold
+            // is credited on $payment->amount exactly as before.
+            $creditedAmount = (float) $payment->amount;
+            $reconciliationStatus = null;
+            $feeIsEstimated = false;
+            $actualFee = $payment->gateway_fee;
+            $actualGst = $payment->gateway_gst;
+
+            if ($payment->calculation_mode === 'NET_CREDIT') {
+                // Prefer the exact method's rate if one was recorded
+                // (an explicit payment_mode was given at order time);
+                // otherwise fall back to the same is_default rate the
+                // order was actually priced with — never a guess, since
+                // it's the same resolution getOrderId() itself used.
+                $feeRate = $payment->payment_mode
+                    ? PaymentFeeRate::where('method', $payment->payment_mode)->where('is_active', true)->first()
+                    : PaymentFeeRate::where('is_active', true)->where('is_default', true)->first();
+
+                if ($feeRate) {
+                    $fetched = RazorpayService::fetchActualFeeAndTax(
+                        $request->razorpay_payment_id,
+                        $key,
+                        $secret
+                    );
+
+                    if ($fetched !== null) {
+                        // Ground truth from Razorpay itself.
+                        $actualFee = $fetched['fee'];
+                        $actualGst = $fetched['tax'];
+                        $reconciliationStatus = 'confirmed';
+                        $feeIsEstimated = false;
+                    } else {
+                        // Not yet available from Razorpay — use the
+                        // configured rate as an explicitly-flagged
+                        // estimate, never silently final.
+                        $estimate = RazorpayService::calculateNetDeduction(
+                            (float) $payment->amount,
+                            $feeRate->fee_percent,
+                            $feeRate->gst_percent
+                        );
+                        $actualFee = $estimate['fee'];
+                        $actualGst = $estimate['gst'];
+                        $reconciliationStatus = 'pending';
+                        $feeIsEstimated = true;
+                    }
+
+                    $creditedAmount = round((float) $payment->amount - $actualFee - $actualGst, 2);
+                    if ($creditedAmount < 0) {
+                        $creditedAmount = 0;
+                    }
+                }
+            }
+
+            $grams = $creditedAmount / $pricePerGram;
             $grams = round($grams, 6);
             //  Update payment record
             $payment->update([
@@ -1268,8 +1459,11 @@ class UserAuthController extends ApiController
                 'payment_status' => 1,
                 'paid_at' => now(),
                 'credited_grams' => $grams,
-                'metal_type' => 'gold',
-                'rate_per_gram' => $pricePerGram
+                'credited_amount' => $creditedAmount,
+                'gateway_fee' => $actualFee,
+                'gateway_gst' => $actualGst,
+                'reconciliation_status' => $reconciliationStatus,
+                'fee_is_estimated' => $feeIsEstimated,
             ]);
             // Update User Scheme
             $userScheme = UserScheme::lockForUpdate()
@@ -1279,11 +1473,12 @@ class UserAuthController extends ApiController
             $userScheme->refresh();
             $userScheme->increment('total_paid', $payment->amount);
 
-            // Mark completed if tenure reached
-           if ($userScheme->installments_paid >= $scheme->max_tenure) {
-                $userScheme->status = 1; // completed
-                $userScheme->save();
-            }
+            // installments_paid/total_paid above is a running contribution
+            // counter only. A scheme is never auto-completed here just
+            // because a payment was made — completion follows the actual
+            // configured maturity/end-date (see UserScheme::isMatured()) and
+            // is applied only through the customer's own Close Plan action
+            // or an explicit admin action, never as a side effect of paying.
             // Update Wallet
             $wallet = UserWallet::firstOrCreate(
                 ['user_id' => $payment->user_id],
@@ -1299,12 +1494,41 @@ class UserAuthController extends ApiController
                 'type' => 'credit',
                 'remarks' => 'Scheme installment credit'
             ]);
+
+            // Admin notification — only once gold credit above is final.
+            // Keyed uniquely on scheme_payment_id so a retried/duplicate
+            // callback (already blocked by the payment_status==1 check at
+            // the top of this method) can never create a second one.
+            PaymentNotification::firstOrCreate(
+                ['scheme_payment_id' => $payment->id],
+                [
+                    'user_id' => $payment->user_id,
+                    'user_scheme_id' => $payment->user_scheme_id,
+                    'scheme_id' => $payment->scheme_id,
+                    'customer_name' => trim($payer->first_name . ' ' . $payer->last_name),
+                    'customer_mobile' => $payer->mobile_no,
+                    'plan_name' => $scheme->plan_name,
+                    'amount' => $payment->amount,
+                    'gateway_fee' => $actualFee,
+                    'gateway_gst' => $actualGst,
+                    'credited_amount' => $creditedAmount,
+                    'credited_grams' => $grams,
+                    'payment_reference' => $request->razorpay_payment_id,
+                    'paid_at' => now(),
+                ]
+            );
+
             DB::commit();
             return response()->json([
                 'status' => 1,
                 'message' => 'Payment verified & gold credited successfully',
                 'data' => [
                     'credited_grams' => $grams,
+                    'credited_amount' => $creditedAmount,
+                    'gateway_fee' => $actualFee,
+                    'gateway_gst' => $actualGst,
+                    'fee_is_estimated' => $feeIsEstimated,
+                    'reconciliation_status' => $reconciliationStatus,
                     'gold_rate_used' => $pricePerGram,
                     'installments_paid' => $userScheme->installments_paid,
                     'total_paid' => $userScheme->total_paid,
@@ -1368,7 +1592,7 @@ class UserAuthController extends ApiController
             CASE 1: MATURITY CLOSE
             ====================================
             */
-            if ($userScheme->installments_paid >= $userScheme->plan_tenure) {
+            if ($userScheme->isMatured()) {
                 $userScheme->update([
                     'status' => 1,
                     'closed_at' => now()
@@ -1493,6 +1717,12 @@ class UserAuthController extends ApiController
                         'payment_id' => (int) $payment->id,
                         'user_scheme_id' => (int) $payment->user_scheme_id,
                         'amount' => (float) $payment->amount,
+                        'calculation_mode' => $payment->calculation_mode,
+                        'gateway_fee' => $payment->gateway_fee,
+                        'gateway_gst' => $payment->gateway_gst,
+                        'credited_amount' => $payment->credited_amount ?? (float) $payment->amount,
+                        'reconciliation_status' => $payment->reconciliation_status,
+                        'fee_is_estimated' => (bool) $payment->fee_is_estimated,
                         'credited_grams' => (float) $payment->credited_grams,
                         'total_grams_in_scheme' => round($totalGramsForScheme, 6),
                         'payment_type' => $payment->payment_type,

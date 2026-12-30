@@ -16,6 +16,14 @@ class SchemePayment extends Model
         'scheme_id',
         'amount',
         'payment_type',
+        'payment_mode',
+        'calculation_mode',
+        'gateway_fee',
+        'gateway_gst',
+        'total_charged_amount',
+        'credited_amount',
+        'reconciliation_status',
+        'fee_is_estimated',
         'transaction_reference',
         'screenshot_path',
         'idempotency_key',
@@ -39,6 +47,11 @@ class SchemePayment extends Model
         'verified_at' => 'datetime',
         'verified_status' => 'boolean',
         'rejected_at' => 'datetime',
+        'fee_is_estimated' => 'boolean',
+        'gateway_fee' => 'float',
+        'gateway_gst' => 'float',
+        'total_charged_amount' => 'float',
+        'credited_amount' => 'float',
     ];
 
      public function user()

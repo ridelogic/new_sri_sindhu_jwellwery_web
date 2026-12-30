@@ -25,6 +25,7 @@ Route::post('closeScheme', [UserAuthController::class, 'closeScheme']);
 Route::post('razorpay/order', [UserAuthController::class, 'getOrderId']);
 Route::post('razorpay/createorderid', [UserAuthController::class, 'getInstallmentOrderId']);
 Route::post('razorpay/verify', [UserAuthController::class, 'verifyPayment']);
+Route::post('razorpay/fee-preview', [UserAuthController::class, 'previewPaymentFees']);
 Route::post('payment-history', [UserAuthController::class, 'paymentHistory']);
 Route::post('availableSchemes', [UserAuthController::class, 'availableSchemes']);
 Route::post('/myexchangeschemesById', [UserAuthController::class, 'myExchangeSchemeById']);

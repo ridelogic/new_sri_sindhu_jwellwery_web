@@ -47,14 +47,20 @@ class EditschemeServices
                 ? ($data['min_amount'] ?? null)
                 : null,
 
+            // Optional: a blank field means no maximum, so it must be stored
+            // as a real NULL, not the empty string the form submits for an
+            // untouched number input.
             'max_amount' => (
-                $data['scheme_type'] === 'Saving' ||
                 (
-                    $data['scheme_type'] === 'Exchange' &&
-                    in_array($data['exchange_type'] ?? '', ['Amount', 'Cash', 'Both'])
+                    $data['scheme_type'] === 'Saving' ||
+                    (
+                        $data['scheme_type'] === 'Exchange' &&
+                        in_array($data['exchange_type'] ?? '', ['Amount', 'Cash', 'Both'])
+                    )
                 )
+                && ($data['max_amount'] ?? '') !== ''
             )
-                ? ($data['max_amount'] ?? null)
+                ? $data['max_amount']
                 : null,
 
 

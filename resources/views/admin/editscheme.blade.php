@@ -108,7 +108,7 @@
                         </div>
 
                         <div class="col-md-6" id="max_amount_div">
-                            <label class="form-label">Maximum Amount (₹)</label>
+                            <label class="form-label">Maximum Amount (₹) — optional, leave blank for no maximum</label>
                             <input type="number" name="max_amount" class="form-control" value="{{ $scheme->max_amount }}">
                         </div>
 

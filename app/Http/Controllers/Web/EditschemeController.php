@@ -44,10 +44,13 @@ class EditschemeController extends Controller
             'saving_frequency' => 'required|in:Daily,Weekly,Monthly',
 
             'plan_tenure_unit' => 'required|in:Weeks,Months,Unlimited',
-            // Overall scheme duration (paired with plan_tenure_unit) —
-            // distinct from max_tenure, which caps the number of
-            // installments. Not required for an Unlimited-duration scheme.
+            // Overall scheme duration (paired with plan_tenure_unit), used
+            // only to compute the maturity date. Not required for an
+            // Unlimited-duration scheme.
             'plan_tenure' => 'required_unless:plan_tenure_unit,Unlimited|nullable|integer|min:1',
+            // max_tenure feeds the same maturity-date calculation as
+            // plan_tenure (see UserScheme::isMatured()) — it is never a cap
+            // on the number of payments a customer may make.
             'max_tenure' => 'nullable|integer',
 
             'bonus_applicable' => 'required|in:Yes,No',

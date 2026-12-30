@@ -19,6 +19,7 @@ class SiteInfo extends Model
         'silver_rate_updated_at',
         'gold_selling_price',
         'silver_selling_price',
+        'payment_calculation_mode',
         'logo_image',
         'banner_image',
         'banner_image1',
