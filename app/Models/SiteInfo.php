@@ -63,4 +63,24 @@ class SiteInfo extends Model
 
         return 'https://wa.me/' . preg_replace('/\D/', '', $this->whatsapp_number);
     }
+
+    /**
+     * Single source of truth for the gold price used to credit payments
+     * (cash, UPI, Razorpay): the Website Daily Rates page's Gold 22K rate.
+     * Deliberately does NOT fall back to the frozen legacy gold_rate column
+     * the way UserAuthController::getRates()'s public gold_rate field does
+     * — that fallback exists only to keep old Android builds from ever
+     * seeing a null in a field they expect to always be numeric. Payment
+     * credit must be blocked, not guessed, until a real 22K rate is set.
+     */
+    public function effectiveGoldSellingPrice(): ?float
+    {
+        return $this->gold_rate_22k !== null ? (float) $this->gold_rate_22k : null;
+    }
+
+    /** Single source of truth for the silver price used to credit payments — the shared silver_rate. */
+    public function effectiveSilverSellingPrice(): ?float
+    {
+        return $this->silver_rate !== null ? (float) $this->silver_rate : null;
+    }
 }

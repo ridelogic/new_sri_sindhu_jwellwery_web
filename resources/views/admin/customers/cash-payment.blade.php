@@ -17,16 +17,15 @@
     @endif
 
     @php
-        $goldSellingPrice = \App\Models\SiteInfo::latest()->value('gold_selling_price');
+        $goldSellingPrice = optional(\App\Models\SiteInfo::latest()->first())->effectiveGoldSellingPrice();
         $goldRateMissing = !$goldSellingPrice || $goldSellingPrice <= 0;
     @endphp
 
     @if($goldRateMissing)
         <div class="alert alert-danger">
-            <strong>Gold Selling Price is not configured.</strong>
-            Cash payments cannot be recorded until the Super Admin sets it under
-            Dashboard &rarr; Mobile App Rates &amp; Banner &rarr; Gold Selling Price. No payment will be
-            accepted with a guessed or zero rate.
+            <strong>Gold rate is not configured.</strong>
+            Cash payments cannot be recorded until the Super Admin sets a Gold 22K rate on the
+            Daily Rates page. No payment will be accepted with a guessed or zero rate.
         </div>
     @endif
 
@@ -106,7 +105,7 @@
 
     <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const goldRate = {{ \App\Models\SiteInfo::latest()->value('gold_selling_price') ?? 0 }};
+        const goldRate = {{ optional(\App\Models\SiteInfo::latest()->first())->effectiveGoldSellingPrice() ?? 0 }};
         const amountInput = document.getElementById('amountInput');
         const gramsInput = document.getElementById('gramsInput');
         const enrollmentSelect = document.getElementById('enrollmentSelect');

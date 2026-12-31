@@ -13,12 +13,18 @@ use Tests\Concerns\CreatesLegacyTables;
 use Tests\TestCase;
 
 /**
- * Covers the Gold Selling Price audit: gold_selling_price is the only field
- * that actually calculates credited grams for cash and Razorpay payments.
- * These tests confirm that when it is missing/invalid, no payment is ever
- * silently processed with a guessed rate, money is never captured before
- * the rate is confirmed usable, and the admin gets a clear explanation
- * instead of a generic error.
+ * Covers the Gold Selling Price audit: the effective gold selling price
+ * (SiteInfo::effectiveGoldSellingPrice(), sourced from gold_rate_22k on the
+ * Website Daily Rates page — see GoldSellingPriceSourceOfTruthTest for the
+ * full consolidation) is the only value that actually calculates credited
+ * grams for cash and Razorpay payments. These tests confirm that when it is
+ * missing/invalid, no payment is ever silently processed with a guessed
+ * rate, money is never captured before the rate is confirmed usable, and
+ * the admin gets a clear explanation instead of a generic error. The old,
+ * independent gold_selling_price column is never read by any of this
+ * anymore, so setting it alone (without gold_rate_22k) no longer satisfies
+ * the guard — see the "_is_null" test names below, which intentionally
+ * leave gold_rate_22k unset.
  */
 class GoldSellingPriceGuardTest extends TestCase
 {
@@ -85,9 +91,9 @@ class GoldSellingPriceGuardTest extends TestCase
         return [$user, $userScheme];
     }
 
-    public function test_cash_payment_is_blocked_with_clear_message_when_gold_selling_price_is_null(): void
+    public function test_cash_payment_is_blocked_with_clear_message_when_22k_rate_is_null(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]); // selling price left null
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]); // gold_rate_22k left unset
 
         $scheme = $this->makeActiveSavingScheme();
         [, $userScheme] = $this->makeEnrolledUser($scheme);
@@ -110,9 +116,9 @@ class GoldSellingPriceGuardTest extends TestCase
         $this->assertEquals(0, $userScheme->fresh()->installments_paid);
     }
 
-    public function test_cash_payment_is_blocked_when_gold_selling_price_is_zero(): void
+    public function test_cash_payment_is_blocked_when_22k_rate_is_zero(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_selling_price' => 0]);
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_rate_22k' => 0]);
 
         $scheme = $this->makeActiveSavingScheme();
         [, $userScheme] = $this->makeEnrolledUser($scheme);
@@ -128,9 +134,9 @@ class GoldSellingPriceGuardTest extends TestCase
         $this->assertSame(0, SchemePayment::count());
     }
 
-    public function test_razorpay_order_creation_is_blocked_when_gold_selling_price_missing(): void
+    public function test_razorpay_order_creation_is_blocked_when_22k_rate_missing(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]); // selling price left null
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]); // gold_rate_22k left unset
 
         $scheme = $this->makeActiveSavingScheme();
         [$user, $userScheme] = $this->makeEnrolledUser($scheme);
@@ -153,9 +159,9 @@ class GoldSellingPriceGuardTest extends TestCase
         $this->assertSame(0, SchemePayment::count());
     }
 
-    public function test_razorpay_installment_order_creation_is_blocked_when_gold_selling_price_missing(): void
+    public function test_razorpay_installment_order_creation_is_blocked_when_22k_rate_is_zero(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_selling_price' => 0]);
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_rate_22k' => 0]);
 
         $scheme = $this->makeActiveSavingScheme();
         [$user, $userScheme] = $this->makeEnrolledUser($scheme);
@@ -175,62 +181,61 @@ class GoldSellingPriceGuardTest extends TestCase
         $this->assertSame(0, SchemePayment::count());
     }
 
-    public function test_dashboard_shows_warning_when_gold_selling_price_missing(): void
+    public function test_dashboard_shows_warning_when_22k_rate_missing(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]);
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]); // gold_rate_22k left unset
 
         $response = $this->withSession($this->adminSession())->get('/admin/dashboard');
 
         $response->assertOk();
-        $response->assertSee('Gold Selling Price is not set');
+        $response->assertSee('Gold rate is not set');
     }
 
-    public function test_dashboard_does_not_show_warning_when_gold_selling_price_configured(): void
+    public function test_dashboard_does_not_show_warning_once_22k_rate_is_set(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_selling_price' => 6500]);
+        // The legacy gold_selling_price column is deliberately left unset —
+        // only gold_rate_22k (the Daily Rates page) is the source of truth.
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_rate_22k' => 6500]);
 
         $response = $this->withSession($this->adminSession())->get('/admin/dashboard');
 
         $response->assertOk();
-        $response->assertDontSee('Gold Selling Price is not set');
+        $response->assertDontSee('Gold rate is not set');
+        $response->assertSee('Gold Selling Price');
     }
 
     public function test_dashboard_no_longer_exposes_an_editable_gold_selling_price_field(): void
     {
-        // Following "Remove Separate Mobile and Selling Rate Settings": the
-        // Wallet-Credit Selling Price card was removed from the Dashboard UI
-        // pending a business decision on which gold purity it should apply
-        // to (see RateArchitectureReviewTest). The warning still explains
-        // why payments are blocked, but no longer points at a Dashboard field.
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]);
+        // No separate Gold Selling Price configuration exists or is needed —
+        // the effective value always mirrors Gold 22K from the Daily Rates
+        // page (see GoldSellingPriceSourceOfTruthTest).
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_rate_22k' => 6500]);
 
         $response = $this->withSession($this->adminSession('super_admin'))->get('/admin/dashboard');
 
         $response->assertOk();
-        $response->assertSee('Gold Selling Price is not set');
-        $response->assertSee('not editable from this Dashboard right now');
         $response->assertDontSee('Update Selling Price');
         $response->assertDontSee('Wallet-Credit Selling Price');
     }
 
-    public function test_cash_payment_form_warns_and_disables_submit_when_gold_selling_price_missing(): void
+    public function test_cash_payment_form_warns_and_disables_submit_when_22k_rate_missing(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]);
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80]); // gold_rate_22k left unset
 
         $response = $this->withSession($this->adminSession())->get('/admin/customers/cash-payment');
 
         $response->assertOk();
-        $response->assertSee('Gold Selling Price is not configured');
+        $response->assertSee('Gold rate is not configured');
         $response->assertSee('submitPaymentBtn" disabled', false);
     }
 
-    public function test_cash_payment_form_does_not_warn_when_gold_selling_price_configured(): void
+    public function test_cash_payment_form_does_not_warn_once_22k_rate_is_set(): void
     {
-        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_selling_price' => 6500]);
+        SiteInfo::create(['gold_rate' => 6500, 'silver_rate' => 80, 'gold_rate_22k' => 6500]);
 
         $response = $this->withSession($this->adminSession())->get('/admin/customers/cash-payment');
 
         $response->assertOk();
-        $response->assertDontSee('Gold Selling Price is not configured');
+        $response->assertDontSee('Gold rate is not configured');
     }
 }

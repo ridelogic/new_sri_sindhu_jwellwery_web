@@ -134,11 +134,11 @@ class CustomerSchemeController extends Controller
 
             $siteInfo = SiteInfo::latest()->first();
 
-            if (!$siteInfo || $siteInfo->gold_selling_price <= 0) {
+            if (!$siteInfo || !$siteInfo->effectiveGoldSellingPrice() || $siteInfo->effectiveGoldSellingPrice() <= 0) {
                 throw new \Exception('Gold rate not available');
             }
 
-            $pricePerGram = $siteInfo->gold_selling_price;
+            $pricePerGram = $siteInfo->effectiveGoldSellingPrice();
 
             $grams = round($request->amount / $pricePerGram, 6);
 
@@ -538,11 +538,11 @@ class CustomerSchemeController extends Controller
 
             $siteInfo = SiteInfo::latest()->first();
 
-            if (!$siteInfo || $siteInfo->gold_selling_price <= 0) {
+            if (!$siteInfo || !$siteInfo->effectiveGoldSellingPrice() || $siteInfo->effectiveGoldSellingPrice() <= 0) {
                 throw new \Exception('Gold rate not available');
             }
 
-            $pricePerGram = $siteInfo->gold_selling_price;
+            $pricePerGram = $siteInfo->effectiveGoldSellingPrice();
             $grams = round($payment->amount / $pricePerGram, 6);
 
             $payment->update([

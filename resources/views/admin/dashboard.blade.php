@@ -24,13 +24,21 @@
         @endif
 
         {{-- GOLD SELLING PRICE NOT CONFIGURED WARNING --}}
-        @if(!$siteinfo || !$siteinfo->gold_selling_price || $siteinfo->gold_selling_price <= 0)
+        {{-- Gold Selling Price now always mirrors Gold 22K from the Daily Rates page — no --}}
+        {{-- separate configuration exists, so this only warns when even that rate is missing. --}}
+        @if(!$siteinfo || !$siteinfo->effectiveGoldSellingPrice() || $siteinfo->effectiveGoldSellingPrice() <= 0)
             <div class="alert alert-warning" role="alert">
-                <strong>Gold Selling Price is not set.</strong>
-                Cash payments and online (Razorpay) payments cannot credit gold until this is configured
-                — every such payment will be blocked rather than guessing a rate.
-                This value is not editable from this Dashboard right now, pending a business decision
-                on which gold purity it should apply to.
+                <strong>Gold rate is not set.</strong>
+                Cash payments and online (Razorpay) payments cannot credit gold until a Gold 22K rate
+                is set on the <a href="{{ route('admin.rates') }}">Daily Rates page</a> — every such
+                payment will be blocked rather than guessing a rate.
+            </div>
+        @else
+            <div class="alert alert-info" role="alert">
+                Gold Selling Price: <strong>₹{{ number_format($siteinfo->effectiveGoldSellingPrice(), 2) }}</strong>
+                / Silver Selling Price: <strong>₹{{ number_format($siteinfo->effectiveSilverSellingPrice(), 2) }}</strong>
+                — always linked to Gold 22K and Silver on the
+                <a href="{{ route('admin.rates') }}">Daily Rates page</a>, no separate configuration needed.
             </div>
         @endif
 

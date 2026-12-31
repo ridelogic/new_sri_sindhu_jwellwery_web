@@ -1018,7 +1018,7 @@ class UserAuthController extends ApiController
         // the wallet is not configured — money must never be captured by the
         // gateway before the grams it buys can actually be calculated.
         $siteInfo = SiteInfo::latest()->first();
-        if (!$siteInfo || $siteInfo->gold_selling_price <= 0) {
+        if (!$siteInfo || !$siteInfo->effectiveGoldSellingPrice() || $siteInfo->effectiveGoldSellingPrice() <= 0) {
             return response()->json([
                 'status' => 0,
                 'message' => 'Gold selling price is not configured. Please try again later.'
@@ -1268,7 +1268,7 @@ class UserAuthController extends ApiController
         // the wallet is not configured — money must never be captured by the
         // gateway before the grams it buys can actually be calculated.
         $siteInfo = SiteInfo::latest()->first();
-        if (!$siteInfo || $siteInfo->gold_selling_price <= 0) {
+        if (!$siteInfo || !$siteInfo->effectiveGoldSellingPrice() || $siteInfo->effectiveGoldSellingPrice() <= 0) {
             return response()->json([
                 'status' => 0,
                 'message' => 'Gold selling price is not configured. Please try again later.'
@@ -1409,10 +1409,10 @@ class UserAuthController extends ApiController
             $scheme = Scheme::findOrFail($payment->scheme_id);
             // Get today's gold rate
             $siteInfo = SiteInfo::latest()->first();
-            if (!$siteInfo || $siteInfo->gold_selling_price <= 0) {
+            if (!$siteInfo || !$siteInfo->effectiveGoldSellingPrice() || $siteInfo->effectiveGoldSellingPrice() <= 0) {
                 throw new \Exception('Gold rate not available');
             }
-            $pricePerGram = $siteInfo->gold_selling_price;
+            $pricePerGram = $siteInfo->effectiveGoldSellingPrice();
             // GOLD ONLY
             $metalType = 'gold';
 

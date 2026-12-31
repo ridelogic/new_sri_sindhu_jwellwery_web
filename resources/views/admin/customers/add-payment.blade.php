@@ -28,16 +28,15 @@
     @endif
 
     @php
-        $goldSellingPrice = \App\Models\SiteInfo::latest()->value('gold_selling_price');
+        $goldSellingPrice = optional(\App\Models\SiteInfo::latest()->first())->effectiveGoldSellingPrice();
         $goldRateMissing = !$goldSellingPrice || $goldSellingPrice <= 0;
     @endphp
 
     @if($goldRateMissing)
         <div class="alert alert-danger">
-            <strong>Gold Selling Price is not configured.</strong>
-            Cash payments cannot be recorded until the Super Admin sets it under
-            Dashboard &rarr; Mobile App Rates &amp; Banner &rarr; Gold Selling Price. UPI entries are unaffected
-            (gold is only credited later, on approval).
+            <strong>Gold rate is not configured.</strong>
+            Cash payments cannot be recorded until the Super Admin sets a Gold 22K rate on the Daily
+            Rates page. UPI entries are unaffected (gold is only credited later, on approval).
         </div>
     @endif
 

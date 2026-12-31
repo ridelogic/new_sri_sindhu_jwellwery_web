@@ -73,7 +73,7 @@ class ReconcilePaymentFees extends Command
             }
 
             $siteInfo = SiteInfo::latest()->first();
-            $pricePerGram = $siteInfo->gold_selling_price ?? null;
+            $pricePerGram = $siteInfo?->effectiveGoldSellingPrice();
             if (!$pricePerGram || $pricePerGram <= 0) {
                 $this->error("  [skip] payment #{$payment->id} — gold rate unavailable, cannot recompute grams.");
                 continue;

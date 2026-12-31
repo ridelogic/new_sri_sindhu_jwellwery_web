@@ -247,7 +247,7 @@
 <script>
     document.addEventListener("DOMContentLoaded", function () {
 
-        const goldRate = {{ \App\Models\SiteInfo::latest()->value('gold_selling_price') ?? 0 }};
+        const goldRate = {{ optional(\App\Models\SiteInfo::latest()->first())->effectiveGoldSellingPrice() ?? 0 }};
         const amountInput = document.getElementById('amountInput');
         const gramsInput = document.getElementById('gramsInput');
         const earlyExitContainer = document.getElementById('earlyExitContainer');
