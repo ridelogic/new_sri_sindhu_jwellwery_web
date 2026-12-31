@@ -178,8 +178,11 @@ class GoldRateTest extends TestCase
         $response->assertDontSee('Rate History');
     }
 
-    public function test_mobile_gold_rate_api_is_unaffected(): void
+    public function test_mobile_gold_rate_api_mirrors_22k_once_it_is_set(): void
     {
+        // The Website Daily Rates page is the single source of truth: once
+        // gold_rate_22k is set, the mobile API's legacy "gold_rate" key
+        // mirrors it automatically — no separate mobile-only entry.
         SiteInfo::create([
             'gold_rate' => 13150,
             'silver_rate' => 235,
@@ -195,15 +198,26 @@ class GoldRateTest extends TestCase
         $response->assertJson([
             'status' => 1,
             'data' => [
-                'gold_rate' => '13150.00',
+                'gold_rate' => '6500.00',
                 'silver_rate' => '235.00',
-                'gold_selling_price' => '13200.00',
-                'silver_selling_price' => '240.00',
+                // Selling price always mirrors its corresponding rate now —
+                // not the independent DB column (13200/240 stored on the row).
+                'gold_selling_price' => '6500.00',
+                'silver_selling_price' => '235.00',
             ],
         ]);
     }
 
-    public function test_updating_22k_24k_or_silver_does_not_touch_selling_price_or_legacy_gold_rate(): void
+    public function test_mobile_gold_rate_api_falls_back_to_legacy_value_when_22k_never_set(): void
+    {
+        SiteInfo::create(['gold_rate' => 13150, 'silver_rate' => 235]);
+
+        $response = $this->getJson('/api/gold-rate');
+
+        $response->assertJson(['data' => ['gold_rate' => '13150.00']]);
+    }
+
+    public function test_updating_22k_updates_mobile_gold_rate_but_24k_does_not(): void
     {
         SiteInfo::create([
             'gold_rate' => 13150,
@@ -220,9 +234,18 @@ class GoldRateTest extends TestCase
 
         $this->assertEquals(6600, $siteInfo->gold_rate_22k);
         $this->assertEquals(7200, $siteInfo->gold_rate_24k);
-        // Legacy mobile-facing fields untouched.
+        // The legacy gold_rate DB column itself is still never written by
+        // either admin form — only the API's read-side mapping changed.
         $this->assertEquals(13150, $siteInfo->gold_rate);
         $this->assertEquals(13200, $siteInfo->gold_selling_price);
         $this->assertEquals(240, $siteInfo->silver_selling_price);
+
+        $response = $this->getJson('/api/gold-rate');
+        $response->assertJson(['data' => [
+            // Mirrors 22K, not 24K and not the frozen legacy column.
+            'gold_rate' => '6600.00',
+            'gold_rate_22k' => '6600.00',
+            'gold_rate_24k' => '7200.00',
+        ]]);
     }
 }

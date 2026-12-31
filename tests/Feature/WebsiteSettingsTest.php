@@ -150,8 +150,10 @@ class WebsiteSettingsTest extends TestCase
             'data' => [
                 'gold_rate' => '13150.00',
                 'silver_rate' => '235.00',
-                'gold_selling_price' => '13200.00',
-                'silver_selling_price' => '240.00',
+                // Selling price always mirrors its corresponding rate now —
+                // not the independent DB column (13200/240 stored on the row).
+                'gold_selling_price' => '13150.00',
+                'silver_selling_price' => '235.00',
             ],
         ]);
     }

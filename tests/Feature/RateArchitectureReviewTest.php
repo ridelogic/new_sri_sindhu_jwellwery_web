@@ -46,18 +46,23 @@ class RateArchitectureReviewTest extends TestCase
         ];
     }
 
-    public function test_dashboard_shows_only_the_three_central_rate_fields(): void
+    public function test_dashboard_no_longer_offers_a_duplicate_rates_form(): void
     {
+        // Gold 22K/24K/Silver are entered only on the Website Daily Rates
+        // page now (GoldRateController); the Dashboard's "Mobile App Rates &
+        // Banner" card keeps its name (banners still live there) but no
+        // longer duplicates rate entry.
         SiteInfo::create(['gold_rate' => 13150, 'silver_rate' => 235, 'gold_rate_22k' => 6512, 'gold_rate_24k' => 7105]);
 
         $response = $this->withSession($this->superAdminSession())->get('/admin/dashboard');
 
         $response->assertOk();
         $response->assertSee('Mobile App Rates &amp; Banner', false);
-        $response->assertSee('Gold 22K (&#8377; / gram)', false);
-        $response->assertSee('Gold 24K (&#8377; / gram)', false);
-        $response->assertSee('Silver (&#8377; / gram)', false);
-        $response->assertSee('Update Rates');
+        $response->assertSee('Daily Rates page', false);
+        $response->assertDontSee('Gold 22K (&#8377; / gram)', false);
+        $response->assertDontSee('Gold 24K (&#8377; / gram)', false);
+        $response->assertDontSee('Silver (&#8377; / gram)', false);
+        $response->assertDontSee('Update Rates');
 
         // The separate wallet-credit selling price card is gone.
         $response->assertDontSee('Wallet-Credit Selling Price');
@@ -73,10 +78,35 @@ class RateArchitectureReviewTest extends TestCase
         $response = $this->withSession($this->superAdminSession())->get('/admin/dashboard');
 
         $response->assertOk();
-        $response->assertSee('Upload Photos');
-        $response->assertSee('Logo Image');
+        $response->assertSee('Upload Banners');
         $response->assertSee('Banner Image');
+        $response->assertSee('Upload Logo / Splash');
+        $response->assertSee('Logo Image');
         $response->assertSee('Splash Image');
+    }
+
+    public function test_plain_admin_sees_banner_upload_but_not_rates_or_logo_splash(): void
+    {
+        SiteInfo::create(['gold_rate' => 13150, 'silver_rate' => 235]);
+
+        $plainAdminSession = [
+            'admin_logged_in' => true,
+            'admin' => ['id' => 2, 'name' => 'Plain Admin', 'email' => 'plain@sindhu.local', 'role' => 'admin'],
+        ];
+
+        $response = $this->withSession($plainAdminSession)->get('/admin/dashboard');
+
+        $response->assertOk();
+        $response->assertSee('Mobile App Rates &amp; Banner', false);
+        $response->assertSee('Upload Banners');
+        $response->assertSee('Banner Image');
+
+        // Rates sub-form and logo/splash sub-form stay Super Admin only.
+        $response->assertDontSee('Update Rates');
+        $response->assertDontSee('name="gold_rate_22k"', false);
+        $response->assertDontSee('Upload Logo / Splash');
+        $response->assertDontSee('name="logo_image"', false);
+        $response->assertDontSee('name="splash_image"', false);
     }
 
     public function test_no_scheme_or_payment_record_anywhere_identifies_a_gold_purity(): void
@@ -156,6 +186,9 @@ class RateArchitectureReviewTest extends TestCase
 
     public function test_legacy_api_keys_remain_exactly_as_before(): void
     {
+        // Key NAMES are unchanged (Android backward compatibility). The
+        // VALUE of "gold_rate" now mirrors gold_rate_22k — the Website
+        // Daily Rates page is the single source of truth for all rates.
         SiteInfo::create([
             'gold_rate' => 13150, 'silver_rate' => 235,
             'gold_rate_22k' => 6512, 'gold_rate_24k' => 7105,
@@ -168,9 +201,11 @@ class RateArchitectureReviewTest extends TestCase
         $response->assertJson([
             'status' => 1,
             'data' => [
-                'gold_rate' => '13150.00',
-                'gold_selling_price' => '6480.00',
-                'silver_selling_price' => '230.00',
+                'gold_rate' => '6512.00',
+                // Selling price always mirrors its corresponding rate now —
+                // not the independent DB column (6480/230 stored on the row).
+                'gold_selling_price' => '6512.00',
+                'silver_selling_price' => '235.00',
                 'gold_rate_22k' => '6512.00',
                 'gold_rate_24k' => '7105.00',
             ],

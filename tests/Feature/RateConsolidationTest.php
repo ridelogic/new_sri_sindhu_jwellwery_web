@@ -197,11 +197,15 @@ class RateConsolidationTest extends TestCase
         $response->assertJson([
             'status' => 1,
             'data' => [
-                // Legacy keys, unchanged.
-                'gold_rate' => '13150.00',
+                // Legacy key NAMES, unchanged. gold_rate's VALUE now mirrors
+                // gold_rate_22k (the Website Daily Rates page is the single
+                // source of truth), so it is 6512.00, not the frozen 13150.
+                'gold_rate' => '6512.00',
                 'silver_rate' => '235.00',
-                'gold_selling_price' => '6480.00',
-                'silver_selling_price' => '230.00',
+                // Selling price always mirrors its corresponding rate now —
+                // not the independent DB column (6480/230 stored on the row).
+                'gold_selling_price' => '6512.00',
+                'silver_selling_price' => '235.00',
                 // New keys.
                 'gold_rate_22k' => '6512.00',
                 'gold_rate_24k' => '7105.00',

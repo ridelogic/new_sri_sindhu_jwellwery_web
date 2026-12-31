@@ -716,24 +716,30 @@ class UserAuthController extends ApiController
                 'data' => (object) []
             ]);
         }
+        // Legacy key names preserved exactly for existing app versions
+        // (Android backward compatibility), but gold_rate's value now mirrors
+        // gold_rate_22k: the Website Daily Rates page (gold_rate_22k/
+        // gold_rate_24k/silver_rate) is the single source of truth for all
+        // gold/silver rates, so updating Gold 22K there updates this field
+        // automatically — no separate mobile-only entry. Falls back to the
+        // old frozen siteinfo.gold_rate value only if gold_rate_22k has
+        // never been set, so older app builds never see a null where a
+        // numeric string was always guaranteed.
+        $goldRate = $siteInfo->gold_rate_22k ?? $siteInfo->gold_rate;
+        $silverRate = $siteInfo->silver_rate;
+
         return response()->json([
             'status' => 1,
             'message' => 'Rates fetched successfully',
             'data' => [
-                // Legacy key name preserved exactly for existing app versions
-                // (Android backward compatibility), but its value now mirrors
-                // gold_rate_22k: the Website Daily Rates page (gold_rate_22k/
-                // gold_rate_24k/silver_rate) is the single source of truth for
-                // all gold/silver rates, so updating Gold 22K there updates
-                // this field automatically — no separate mobile-only entry.
-                // Falls back to the old frozen siteinfo.gold_rate value only
-                // if gold_rate_22k has never been set at all, so older app
-                // builds never see a null where a numeric string was always
-                // guaranteed.
-                'gold_rate' => $siteInfo->gold_rate_22k ?? $siteInfo->gold_rate,
-                'silver_rate' => $siteInfo->silver_rate,
-                'gold_selling_price' => $siteInfo->gold_selling_price,
-                'silver_selling_price' => $siteInfo->silver_selling_price,
+                'gold_rate' => $goldRate,
+                'silver_rate' => $silverRate,
+                // Selling price always equals its corresponding rate — read
+                // mapping only, no separate selling-price configuration and
+                // no database write, so siteinfo.gold_selling_price /
+                // silver_selling_price are never touched by this endpoint.
+                'gold_selling_price' => $goldRate,
+                'silver_selling_price' => $silverRate,
                 'banner_image' => $siteInfo->banner_image ? url($siteInfo->banner_image) : '',
                 'banner_image1' => $siteInfo->banner_image1 ? url($siteInfo->banner_image1) : '',
                 'banner_image2' => $siteInfo->banner_image2 ? url($siteInfo->banner_image2) : '',
