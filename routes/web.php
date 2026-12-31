@@ -17,6 +17,15 @@ use App\Http\Controllers\Web\WebsiteSettingsController;
 use App\Http\Controllers\Web\AdminManagementController;
 use App\Http\Controllers\Web\CustomerManagementController;
 use App\Http\Controllers\Web\NotificationController;
+use App\Http\Controllers\Web\GoldenFamilyCustomerController;
+use App\Http\Controllers\Web\GoldenFamilyDashboardController;
+use App\Http\Controllers\Web\GoldenFamilyMemberController;
+use App\Http\Controllers\Web\GoldenFamilyPurchaseController;
+use App\Http\Controllers\Web\GoldenFamilyLedgerController;
+use App\Http\Controllers\Web\GoldenFamilyRedemptionRuleController;
+use App\Http\Controllers\Web\GoldenFamilyRedemptionController;
+use App\Http\Controllers\Web\GoldenFamilySettingController;
+use App\Http\Controllers\Web\GoldenFamilyReportController;
 use Illuminate\Support\Facades\Http;
 
 // =====================
@@ -143,6 +152,58 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('admins', [AdminManagementController::class, 'index'])->name('admins');
             Route::post('admins', [AdminManagementController::class, 'store'])->name('admins.store');
             Route::post('admins/{id}/status', [AdminManagementController::class, 'updateStatus'])->name('admins.toggle-status');
+        });
+
+        // =====================
+        // GOLDEN FAMILY CLUB (GFC)
+        // =====================
+        Route::prefix('gfc')->name('gfc.')->group(function () {
+
+            Route::get('/', [GoldenFamilyDashboardController::class, 'index'])->name('dashboard');
+            Route::get('reports', [GoldenFamilyDashboardController::class, 'reports'])->name('reports');
+            Route::get('reports/export', [GoldenFamilyDashboardController::class, 'exportPurchases'])->name('reports.export');
+            Route::get('reports/members', [GoldenFamilyReportController::class, 'members'])->name('reports.members');
+            Route::get('reports/members/export', [GoldenFamilyReportController::class, 'exportMembers'])->name('reports.members.export');
+
+            // GFC's own, independent customer management — Admin + Super Admin
+            Route::get('customers', [GoldenFamilyCustomerController::class, 'index'])->name('customers');
+            Route::get('customers/create', [GoldenFamilyCustomerController::class, 'create'])->name('customers.create');
+            Route::post('customers', [GoldenFamilyCustomerController::class, 'store'])->name('customers.store');
+            Route::get('customers/{id}', [GoldenFamilyCustomerController::class, 'show'])->name('customers.show');
+            Route::get('customers/{id}/edit', [GoldenFamilyCustomerController::class, 'edit'])->name('customers.edit');
+            Route::put('customers/{id}', [GoldenFamilyCustomerController::class, 'update'])->name('customers.update');
+            Route::post('customers/{id}/status', [GoldenFamilyCustomerController::class, 'toggleStatus'])->name('customers.toggle-status');
+
+            // Membership management — created only from a customer's profile; Admin + Super Admin
+            Route::get('members', [GoldenFamilyMemberController::class, 'index'])->name('members');
+            Route::post('members', [GoldenFamilyMemberController::class, 'store'])->name('members.store');
+            Route::post('members/{id}/status', [GoldenFamilyMemberController::class, 'updateStatus'])->name('members.toggle-status');
+
+            // Purchase management — Admin + Super Admin
+            Route::get('purchases/create', [GoldenFamilyPurchaseController::class, 'create'])->name('purchases.create');
+            Route::post('purchases', [GoldenFamilyPurchaseController::class, 'store'])->name('purchases.store');
+
+            // Points ledger — Admin + Super Admin
+            Route::get('ledger', [GoldenFamilyLedgerController::class, 'index'])->name('ledger');
+            Route::get('ledger/export', [GoldenFamilyLedgerController::class, 'export'])->name('ledger.export');
+
+            // Redemption rule configuration — Admin + Super Admin
+            Route::get('redemption-rules', [GoldenFamilyRedemptionRuleController::class, 'index'])->name('redemption-rules');
+            Route::post('redemption-rules', [GoldenFamilyRedemptionRuleController::class, 'store'])->name('redemption-rules.store');
+            Route::put('redemption-rules/{id}', [GoldenFamilyRedemptionRuleController::class, 'update'])->name('redemption-rules.update');
+            Route::post('redemption-rules/{id}/status', [GoldenFamilyRedemptionRuleController::class, 'toggleStatus'])->name('redemption-rules.toggle-status');
+
+            // Actual points redemption — Admin + Super Admin (both process it)
+            Route::get('redemption', [GoldenFamilyRedemptionController::class, 'create'])->name('redemption.create');
+            Route::post('redemption', [GoldenFamilyRedemptionController::class, 'store'])->name('redemption.store');
+            Route::get('redemption/member/{member}', [GoldenFamilyRedemptionController::class, 'memberInfo'])->name('redemption.member-info');
+
+            // Global reward percentage — Super Admin only, enforced here AND
+            // again inside the controller (not by hiding the sidebar link alone).
+            Route::middleware('role:super_admin')->group(function () {
+                Route::get('settings', [GoldenFamilySettingController::class, 'index'])->name('settings');
+                Route::put('settings', [GoldenFamilySettingController::class, 'update'])->name('settings.update');
+            });
         });
 
         // push notification

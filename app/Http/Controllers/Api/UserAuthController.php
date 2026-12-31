@@ -116,8 +116,17 @@ class UserAuthController extends ApiController
                 'data' => (object) []
             ], 401);
         }
+        // Issued here, at the existing OTP-verify step — no new login
+        // screen or endpoint. This is the only credential the new Golden
+        // Family Club customer endpoints accept; they never trust a
+        // client-supplied user_id/customer_id/membership_id. Every other
+        // existing endpoint is untouched and keeps trusting user_id as
+        // before — this column is additive and nothing else reads it.
+        $apiToken = bin2hex(random_bytes(32));
+
         $user->update([
-            'verified_status' => 1
+            'verified_status' => 1,
+            'api_token' => $apiToken,
         ]);
         return response()->json([
             'status' => '1',
@@ -128,6 +137,7 @@ class UserAuthController extends ApiController
                 'last_name' => $user->last_name,
                 'email' => $user->email,
                 'mobile_no' => $user->mobile_no,
+                'api_token' => $apiToken,
             ]
         ]);
     }

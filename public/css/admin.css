@@ -587,7 +587,8 @@ h1, h2, h3, h4, h5, h6 {
 
 .stats-grid.two-stats,
 .stats-grid.four-stats,
-.stats-grid.six-stats {
+.stats-grid.six-stats,
+.stats-grid.eight-stats {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 16px;
@@ -634,7 +635,8 @@ h1, h2, h3, h4, h5, h6 {
 .stat-info p { margin: 4px 0 0; font-size: 13px; color: var(--ink-600); }
 
 @media (max-width: 992px) {
-    .stats-grid.six-stats { grid-template-columns: repeat(2, 1fr); }
+    .stats-grid.six-stats,
+    .stats-grid.eight-stats { grid-template-columns: repeat(2, 1fr); }
 }
 
 @media (max-width: 768px) {
@@ -645,7 +647,8 @@ h1, h2, h3, h4, h5, h6 {
 @media (max-width: 480px) {
     .stats-grid.two-stats,
     .stats-grid.four-stats,
-    .stats-grid.six-stats { grid-template-columns: 1fr; }
+    .stats-grid.six-stats,
+    .stats-grid.eight-stats { grid-template-columns: 1fr; }
 }
 
 .card {

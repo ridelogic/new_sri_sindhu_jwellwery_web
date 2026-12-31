@@ -29,6 +29,7 @@ trait CreatesLegacyTables
                 $table->string('device_token')->nullable();
                 $table->string('mobile_no')->unique();
                 $table->string('otp')->nullable();
+                $table->string('api_token', 80)->nullable()->unique();
                 $table->boolean('verified_status')->default(0);
                 $table->boolean('user_status')->default(1);
                 $table->string('pan_image')->nullable();

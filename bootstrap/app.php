@@ -5,6 +5,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\AdminAuth;
 use App\Http\Middleware\EnsureAdminRole;
+use App\Http\Middleware\AuthenticateCustomerToken;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -17,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'admin.auth' => AdminAuth::class,
             'role' => EnsureAdminRole::class,
+            'customer.auth' => AuthenticateCustomerToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

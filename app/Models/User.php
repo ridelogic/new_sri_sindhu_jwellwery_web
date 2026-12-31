@@ -13,6 +13,7 @@ class User extends Authenticatable
         'mobile_no',
         'device_token',
         'otp',
+        'api_token',
         'verified_status',
         'user_status',
         'pan_image',
@@ -34,7 +35,7 @@ class User extends Authenticatable
         'profile_image'
     ];
 
-    protected $hidden = ['otp'];
+    protected $hidden = ['otp', 'api_token'];
 
     public static function requiredProfileFields()
     {

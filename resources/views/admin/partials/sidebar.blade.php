@@ -73,6 +73,68 @@
             <i class="fa fa-coins"></i> Exchange Scheme Approval
         </a>
 
+        <!-- GOLDEN FAMILY CLUB DROPDOWN -->
+        @php
+            $gfcSectionActive = request()->routeIs('admin.gfc.*');
+        @endphp
+        <div class="menu-dropdown {{ $gfcSectionActive ? 'active' : '' }}" id="gfcMenuToggle">
+
+            <a href="javascript:void(0)" class="menu-btn {{ $gfcSectionActive ? 'is-active' : '' }}">
+                <i class="fa fa-star"></i> Golden Family Club
+                <i class="fa fa-caret-down"></i>
+            </a>
+
+            <div class="menu-dropdown-content">
+
+                <a href="{{ route('admin.gfc.dashboard') }}" class="{{ request()->routeIs('admin.gfc.dashboard') ? 'is-active' : '' }}">
+                    <i class="fa fa-gauge"></i> GFC Dashboard
+                </a>
+
+                <a href="{{ route('admin.gfc.customers') }}" class="{{ request()->routeIs('admin.gfc.customers', 'admin.gfc.customers.show', 'admin.gfc.customers.edit') ? 'is-active' : '' }}">
+                    <i class="fa fa-address-book"></i> GFC Customer Management
+                </a>
+
+                <a href="{{ route('admin.gfc.customers.create') }}" class="{{ request()->routeIs('admin.gfc.customers.create') ? 'is-active' : '' }}">
+                    <i class="fa fa-user-plus"></i> Add GFC Customer
+                </a>
+
+                <a href="{{ route('admin.gfc.members') }}" class="{{ request()->routeIs('admin.gfc.members') ? 'is-active' : '' }}">
+                    <i class="fa fa-user-group"></i> Membership Management
+                </a>
+
+                <a href="{{ route('admin.gfc.purchases.create') }}" class="{{ request()->routeIs('admin.gfc.purchases.*') ? 'is-active' : '' }}">
+                    <i class="fa fa-receipt"></i> Purchase Entry
+                </a>
+
+                <a href="{{ route('admin.gfc.reports') }}" class="{{ request()->routeIs('admin.gfc.reports') ? 'is-active' : '' }}">
+                    <i class="fa fa-chart-column"></i> Purchase History
+                </a>
+
+                <a href="{{ route('admin.gfc.ledger') }}" class="{{ request()->routeIs('admin.gfc.ledger') ? 'is-active' : '' }}">
+                    <i class="fa fa-list-ol"></i> Points Ledger
+                </a>
+
+                <a href="{{ route('admin.gfc.redemption.create') }}" class="{{ request()->routeIs('admin.gfc.redemption.*') ? 'is-active' : '' }}">
+                    <i class="fa fa-coins"></i> Points Redemption
+                </a>
+
+                <a href="{{ route('admin.gfc.redemption-rules') }}" class="{{ request()->routeIs('admin.gfc.redemption-rules') ? 'is-active' : '' }}">
+                    <i class="fa fa-gift"></i> Redemption Rules
+                </a>
+
+                <a href="{{ route('admin.gfc.reports.members') }}" class="{{ request()->routeIs('admin.gfc.reports.members') ? 'is-active' : '' }}">
+                    <i class="fa fa-users-viewfinder"></i> Reports
+                </a>
+
+                @if(session('admin.role') === 'super_admin')
+                    <a href="{{ route('admin.gfc.settings') }}" class="{{ request()->routeIs('admin.gfc.settings') ? 'is-active' : '' }}">
+                        <i class="fa fa-percent"></i> Reward Percentage Settings
+                    </a>
+                @endif
+
+            </div>
+        </div>
+
         <a href="{{ route('admin.push.notification') }}" class="menu-btn {{ request()->routeIs('admin.push.notification') ? 'is-active' : '' }}">
             <i class="fa fa-bell"></i> Push Notification
         </a>
@@ -101,8 +163,16 @@ document.addEventListener('DOMContentLoaded', function () {
         userMenu.classList.toggle('active');
     });
 
+    const gfcMenu = document.getElementById('gfcMenuToggle');
+
+    gfcMenu.addEventListener('click', function (e) {
+        e.stopPropagation();
+        gfcMenu.classList.toggle('active');
+    });
+
     document.addEventListener('click', function () {
         userMenu.classList.remove('active');
+        gfcMenu.classList.remove('active');
     });
 
 });

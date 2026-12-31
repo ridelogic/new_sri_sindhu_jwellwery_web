@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\UserAuthController;
+use App\Http\Controllers\Api\GoldenFamilyCustomerApiController;
 
 Route::post('/admin/login', [AdminAuthController::class, 'login']);
 Route::post('auth/check-mobile', [UserAuthController::class, 'checkMobile']);
@@ -31,3 +32,17 @@ Route::post('availableSchemes', [UserAuthController::class, 'availableSchemes'])
 Route::post('/myexchangeschemesById', [UserAuthController::class, 'myExchangeSchemeById']);
 Route::post('/join_exchange_scheme', [UserAuthController::class, 'joinExchangeScheme']);
 Route::post('save-device-token', [UserAuthController::class, 'saveDeviceToken']);
+
+// Golden Family Club — customer-facing. The only authenticated routes in
+// this file: every GFC method resolves the member from the bearer token's
+// own identity, never from a request parameter. See
+// AuthenticateCustomerToken and GoldenFamilyCustomerApiController.
+Route::middleware('customer.auth')->prefix('gfc')->group(function () {
+    Route::get('membership', [GoldenFamilyCustomerApiController::class, 'membership']);
+    Route::get('points-balance', [GoldenFamilyCustomerApiController::class, 'pointsBalance']);
+    Route::get('purchases', [GoldenFamilyCustomerApiController::class, 'purchases']);
+    Route::get('points-ledger', [GoldenFamilyCustomerApiController::class, 'pointsLedger']);
+    Route::get('redemption-rules', [GoldenFamilyCustomerApiController::class, 'redemptionRules']);
+    Route::post('redeem', [GoldenFamilyCustomerApiController::class, 'redeem']);
+    Route::get('redemptions', [GoldenFamilyCustomerApiController::class, 'redemptions']);
+});
