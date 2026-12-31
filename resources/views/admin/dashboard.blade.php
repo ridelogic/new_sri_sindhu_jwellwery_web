@@ -214,12 +214,12 @@
             </div>
         </div>
 
-        {{-- MOBILE APP RATES & BANNER (Super Admin only) — the ONLY three public rate
-             fields in the app: Gold 22K, Gold 24K and Silver. These are the exact same
-             siteinfo.gold_rate_22k / gold_rate_24k / silver_rate columns shown on the
-             website header, the public Gold Rate page and the mobile rate API — a
-             single source of truth, kept separate from wallet-credit selling price below. --}}
-        @if(session('admin.role') === 'super_admin')
+        {{-- MOBILE APP RATES & BANNER — visible to Admin + Super Admin so banners
+             can be managed by either role; the logo/splash sub-form inside stays
+             Super Admin only. Gold 22K, Gold 24K and Silver are no longer entered
+             here — the Website Daily Rates page (siteinfo.gold_rate_22k /
+             gold_rate_24k / silver_rate) is the single source of truth for all
+             gold/silver rates, including the mobile app's rate API. --}}
         <div class="card mt-4 shadow-sm">
             <div class="card-header">
                 <h5 class="mb-0">Mobile App Rates &amp; Banner</h5>
@@ -227,63 +227,111 @@
 
             <div class="card-body">
 
-                {{-- PUBLIC RATES FORM — one button, three independent fields --}}
-                <form method="POST" action="{{ route('admin.dashboard.rates.update') }}">
+                @if(session('admin.role') === 'super_admin')
+                <p class="text-muted small mb-4">
+                    Gold 22K, Gold 24K and Silver rates are managed on the
+                    <a href="{{ route('admin.rates') }}">Daily Rates page</a> — the
+                    mobile app's Gold Rate automatically follows Gold 22K from there.
+                </p>
+                @endif
+
+                {{-- BANNER IMAGES FORM — Admin + Super Admin --}}
+                <form method="POST" action="{{ route('admin.dashboard.banners.update') }}" enctype="multipart/form-data">
                     @csrf
                     @method('PUT')
 
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <label class="form-label">Gold 22K (&#8377; / gram)</label>
-                            <input type="number" step="0.01" min="0.01" name="gold_rate_22k"
-                                value="{{ $siteinfo->gold_rate_22k ?? '' }}" class="form-control" required>
-                            <div class="form-text">
-                                @if($siteinfo && $siteinfo->gold_rate_22k)
-                                    Current: &#8377;{{ number_format($siteinfo->gold_rate_22k, 2) }} / gram
-                                    &mdash; {{ $siteinfo->gold_rate_22k_updated_at ? 'Updated ' . $siteinfo->gold_rate_22k_updated_at->format('d-M-Y h:i A') : 'not updated yet' }}
-                                @else
-                                    Not set yet
-                                @endif
-                            </div>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label">Gold 24K (&#8377; / gram)</label>
-                            <input type="number" step="0.01" min="0.01" name="gold_rate_24k"
-                                value="{{ $siteinfo->gold_rate_24k ?? '' }}" class="form-control" required>
-                            <div class="form-text">
-                                @if($siteinfo && $siteinfo->gold_rate_24k)
-                                    Current: &#8377;{{ number_format($siteinfo->gold_rate_24k, 2) }} / gram
-                                    &mdash; {{ $siteinfo->gold_rate_24k_updated_at ? 'Updated ' . $siteinfo->gold_rate_24k_updated_at->format('d-M-Y h:i A') : 'not updated yet' }}
-                                @else
-                                    Not set yet
-                                @endif
-                            </div>
-                        </div>
-
-                        <div class="col-md-4">
-                            <label class="form-label">Silver (&#8377; / gram)</label>
-                            <input type="number" step="0.01" min="0.01" name="silver_rate"
-                                value="{{ $siteinfo->silver_rate ?? '' }}" class="form-control" required>
-                            <div class="form-text">
-                                @if($siteinfo && $siteinfo->silver_rate)
-                                    Current: &#8377;{{ number_format($siteinfo->silver_rate, 2) }} / gram
-                                    &mdash; {{ $siteinfo->silver_rate_updated_at ? 'Updated ' . $siteinfo->silver_rate_updated_at->format('d-M-Y h:i A') : 'not updated yet' }}
-                                @else
-                                    Not set yet
-                                @endif
-                            </div>
-                        </div>
+                    <div class="mb-3">
+                        <button class="btn btn-primary" type="button" data-bs-toggle="collapse"
+                            data-bs-target="#bannerUploadSection" aria-expanded="false" aria-controls="bannerUploadSection">
+                            Upload Banners
+                        </button>
                     </div>
 
-                    <div class="mt-3 text-end">
-                        <button class="btn btn-primary px-4" type="submit">Update Rates</button>
+                    {{-- BANNER UPLOAD CARD --}}
+                    <div class="collapse" id="bannerUploadSection">
+                        <div class="card card-body shadow-sm">
+                            <div class="row g-3">
+                                {{-- CLOSE BUTTON --}}
+                                <div class="col-12 text-end mt-3">
+                                    <button class="btn btn-primary" type="button" data-bs-toggle="collapse"
+                                        data-bs-target="#bannerUploadSection" aria-expanded="true"
+                                        aria-controls="bannerUploadSection">
+                                        Close
+                                    </button>
+                                </div>
+
+                                {{-- Banner Image --}}
+                                <div class="col-md-6">
+                                    <label class="form-label">Banner Image (PNG / JPG)</label>
+                                    <input type="file" name="banner_image" class="form-control">
+                                    @if(!empty($siteinfo->banner_image))
+                                        <div class="mt-2">
+                                            <img src="{{ asset($siteinfo->banner_image) }}" height="80" class="rounded border">
+                                            <div class="form-check d-inline-block ms-2 align-middle">
+                                                <input class="form-check-input" type="checkbox" value="1" name="remove_banner_image" id="remove_banner_image">
+                                                <label class="form-check-label" for="remove_banner_image">Remove</label>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Banner Image 1 --}}
+                                <div class="col-md-6">
+                                    <label class="form-label">Banner Image 1 (PNG / JPG)</label>
+                                    <input type="file" name="banner_image1" class="form-control">
+                                    @if(!empty($siteinfo->banner_image1))
+                                        <div class="mt-2">
+                                            <img src="{{ asset($siteinfo->banner_image1) }}" height="80" class="rounded border">
+                                            <div class="form-check d-inline-block ms-2 align-middle">
+                                                <input class="form-check-input" type="checkbox" value="1" name="remove_banner_image1" id="remove_banner_image1">
+                                                <label class="form-check-label" for="remove_banner_image1">Remove</label>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Banner Image 2 --}}
+                                <div class="col-md-6">
+                                    <label class="form-label">Banner Image 2 (PNG / JPG)</label>
+                                    <input type="file" name="banner_image2" class="form-control">
+                                    @if(!empty($siteinfo->banner_image2))
+                                        <div class="mt-2">
+                                            <img src="{{ asset($siteinfo->banner_image2) }}" height="80" class="rounded border">
+                                            <div class="form-check d-inline-block ms-2 align-middle">
+                                                <input class="form-check-input" type="checkbox" value="1" name="remove_banner_image2" id="remove_banner_image2">
+                                                <label class="form-check-label" for="remove_banner_image2">Remove</label>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                {{-- Banner Image 3 --}}
+                                <div class="col-md-6">
+                                    <label class="form-label">Banner Image 3 (PNG / JPG)</label>
+                                    <input type="file" name="banner_image3" class="form-control">
+                                    @if(!empty($siteinfo->banner_image3))
+                                        <div class="mt-2">
+                                            <img src="{{ asset($siteinfo->banner_image3) }}" height="80" class="rounded border">
+                                            <div class="form-check d-inline-block ms-2 align-middle">
+                                                <input class="form-check-input" type="checkbox" value="1" name="remove_banner_image3" id="remove_banner_image3">
+                                                <label class="form-check-label" for="remove_banner_image3">Remove</label>
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="col-12 text-end">
+                                    <button class="btn btn-primary px-4" type="submit">Save Banners</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </form>
 
+                @if(session('admin.role') === 'super_admin')
                 <hr class="my-4">
 
-                {{-- BANNER / LOGO IMAGES FORM — independent of the rates above --}}
+                {{-- LOGO / SPLASH IMAGES FORM — Super Admin only --}}
                 <form method="POST" action="{{ route('admin.dashboard.update') }}" enctype="multipart/form-data">
                     @csrf
                     @method('PUT')
@@ -291,7 +339,7 @@
                     <div class="mb-3">
                         <button class="btn btn-primary" type="button" data-bs-toggle="collapse"
                             data-bs-target="#photoUploadSection" aria-expanded="false" aria-controls="photoUploadSection">
-                            Upload Photos
+                            Upload Logo / Splash
                         </button>
                     </div>
 
@@ -317,45 +365,6 @@
                                     @endif
                                 </div>
 
-                                {{-- Banner Image --}}
-                                <div class="col-md-6">
-                                    <label class="form-label">Banner Image (PNG / JPG)</label>
-                                    <input type="file" name="banner_image" class="form-control">
-                                    @if(!empty($siteinfo->banner_image))
-                                        <img src="{{ asset($siteinfo->banner_image) }}" height="80" class="mt-2 rounded border">
-                                    @endif
-                                </div>
-
-                                {{-- Banner Image 1 --}}
-                                <div class="col-md-6">
-                                    <label class="form-label">Banner Image 1 (PNG / JPG)</label>
-                                    <input type="file" name="banner_image1" class="form-control">
-                                    @if(!empty($siteinfo->banner_image1))
-                                        <img src="{{ asset($siteinfo->banner_image1) }}" height="80"
-                                            class="mt-2 rounded border">
-                                    @endif
-                                </div>
-
-                                {{-- Banner Image 2 --}}
-                                <div class="col-md-6">
-                                    <label class="form-label">Banner Image 2 (PNG / JPG)</label>
-                                    <input type="file" name="banner_image2" class="form-control">
-                                    @if(!empty($siteinfo->banner_image2))
-                                        <img src="{{ asset($siteinfo->banner_image2) }}" height="80"
-                                            class="mt-2 rounded border">
-                                    @endif
-                                </div>
-
-                                {{-- Banner Image 3 --}}
-                                <div class="col-md-6">
-                                    <label class="form-label">Banner Image 3 (PNG / JPG)</label>
-                                    <input type="file" name="banner_image3" class="form-control">
-                                    @if(!empty($siteinfo->banner_image3))
-                                        <img src="{{ asset($siteinfo->banner_image3) }}" height="80"
-                                            class="mt-2 rounded border">
-                                    @endif
-                                </div>
-
                                 {{-- Splash Image --}}
                                 <div class="col-md-6">
                                     <label class="form-label">Splash Image (PNG / JPG)</label>
@@ -366,17 +375,16 @@
                                 </div>
 
                                 <div class="col-12 text-end">
-                                    <button class="btn btn-primary px-4" type="submit">Save Banner &amp; Images</button>
+                                    <button class="btn btn-primary px-4" type="submit">Save Logo &amp; Splash</button>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </form>
+                @endif
 
             </div>
         </div>
-
-        @endif
 
     </div>
 @endsection

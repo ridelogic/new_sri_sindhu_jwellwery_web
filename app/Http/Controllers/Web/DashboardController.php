@@ -43,8 +43,9 @@ class DashboardController extends Controller
     }
 
     /**
-     * Banner/logo/splash images only. The three public rates (22K/24K/Silver)
-     * are saved separately via updateRates(), and the wallet-credit selling
+     * Logo/splash images only. The four mobile banners are saved separately
+     * via updateBanners() (Admin + Super Admin), the three public rates
+     * (22K/24K/Silver) via updateRates(), and the wallet-credit selling
      * prices via updateSellingPrice() — each independently, with its own
      * validation and its own success message, so one can never silently
      * clobber another through a single shared form.
@@ -52,31 +53,17 @@ class DashboardController extends Controller
     public function update(Request $request)
     {
         $request->validate([
-            'banner_image' => 'nullable|image|mimes:png,jpg,jpeg',
-            'banner_image1' => 'nullable|image|mimes:png,jpg,jpeg',
-            'banner_image2' => 'nullable|image|mimes:png,jpg,jpeg',
-            'banner_image3' => 'nullable|image|mimes:png,jpg,jpeg',
             'splash_image' => 'nullable|image|mimes:png,jpg,jpeg',
             'logo_image' => 'nullable|image|mimes:png,jpg,jpeg',
         ]);
 
         $data = [];
 
-        $imageFields = [
-            'banner_image',
-            'banner_image1',
-            'banner_image2',
-            'banner_image3',
-            'splash_image',
-        ];
-
-        foreach ($imageFields as $field) {
-            if ($request->hasFile($field)) {
-                $image = $request->file($field);
-                $name = $field . '.' . $image->getClientOriginalExtension();
-                $image->move(public_path('images'), $name);
-                $data[$field] = 'images/' . $name;
-            }
+        if ($request->hasFile('splash_image')) {
+            $image = $request->file('splash_image');
+            $name = 'splash_image' . '.' . $image->getClientOriginalExtension();
+            $image->move(public_path('images'), $name);
+            $data['splash_image'] = 'images/' . $name;
         }
 
         // LOGO IMAGE
@@ -92,7 +79,53 @@ class DashboardController extends Controller
 
         $this->service->updateSiteInfo($data);
 
-        return back()->with('success', 'Banner & images updated successfully');
+        return back()->with('success', 'Logo & splash image updated successfully');
+    }
+
+    /**
+     * The four mobile-app banner images — open to Admin and Super Admin
+     * alike (logo/splash above, and all rate fields, stay Super Admin only).
+     * Each field is independent: uploading or clearing one never touches
+     * the other three, since updateSiteInfo() only writes the keys it's
+     * given. A "remove_<field>" checkbox clears a single banner: the old
+     * file is deleted from disk and the column is set back to null.
+     */
+    public function updateBanners(Request $request)
+    {
+        $request->validate([
+            'banner_image' => 'nullable|image|mimes:png,jpg,jpeg',
+            'banner_image1' => 'nullable|image|mimes:png,jpg,jpeg',
+            'banner_image2' => 'nullable|image|mimes:png,jpg,jpeg',
+            'banner_image3' => 'nullable|image|mimes:png,jpg,jpeg',
+        ]);
+
+        $siteinfo = $this->service->getSiteInfo();
+        $data = [];
+
+        $bannerFields = ['banner_image', 'banner_image1', 'banner_image2', 'banner_image3'];
+
+        foreach ($bannerFields as $field) {
+            if ($request->hasFile($field)) {
+                $image = $request->file($field);
+                $name = $field . '.' . $image->getClientOriginalExtension();
+                $image->move(public_path('images'), $name);
+                $data[$field] = 'images/' . $name;
+            } elseif ($request->boolean('remove_' . $field)) {
+                if ($siteinfo && $siteinfo->{$field}) {
+                    $oldPath = public_path($siteinfo->{$field});
+                    if (file_exists($oldPath)) {
+                        @unlink($oldPath);
+                    }
+                }
+                $data[$field] = null;
+            }
+        }
+
+        if (!empty($data)) {
+            $this->service->updateSiteInfo($data);
+        }
+
+        return back()->with('success', 'Banner images updated successfully');
     }
 
     /**

@@ -720,12 +720,17 @@ class UserAuthController extends ApiController
             'status' => 1,
             'message' => 'Rates fetched successfully',
             'data' => [
-                // Legacy keys — preserved exactly as before for existing app
-                // versions. gold_rate is the app's old single rate and is no
-                // longer editable from the Admin Panel (the 22K/24K fields
-                // below are now the single source of truth); it simply stays
-                // frozen at its last saved value.
-                'gold_rate' => $siteInfo->gold_rate,
+                // Legacy key name preserved exactly for existing app versions
+                // (Android backward compatibility), but its value now mirrors
+                // gold_rate_22k: the Website Daily Rates page (gold_rate_22k/
+                // gold_rate_24k/silver_rate) is the single source of truth for
+                // all gold/silver rates, so updating Gold 22K there updates
+                // this field automatically — no separate mobile-only entry.
+                // Falls back to the old frozen siteinfo.gold_rate value only
+                // if gold_rate_22k has never been set at all, so older app
+                // builds never see a null where a numeric string was always
+                // guaranteed.
+                'gold_rate' => $siteInfo->gold_rate_22k ?? $siteInfo->gold_rate,
                 'silver_rate' => $siteInfo->silver_rate,
                 'gold_selling_price' => $siteInfo->gold_selling_price,
                 'silver_selling_price' => $siteInfo->silver_selling_price,

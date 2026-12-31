@@ -118,6 +118,11 @@ Route::prefix('admin')->name('admin.')->group(function () {
         // Exchange Approval — viewing the queue is shared; approving/rejecting is Super Admin only
         Route::get('exchange-approval', [ExchangeApprovalController::class, 'index'])->name('exchange.approval');
 
+        // Mobile App Banners — the four banner images are Admin + Super Admin
+        // (logo/splash and the public 22K/24K/Silver rates remain Super Admin
+        // only below, via dashboard.update / dashboard.rates.update).
+        Route::put('dashboard/banners', [DashboardController::class, 'updateBanners'])->name('dashboard.banners.update');
+
         // =====================
         // SUPER ADMIN ONLY
         // =====================
